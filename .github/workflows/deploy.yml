@@ -1,0 +1,61 @@
+name: Build and Deploy to Kubernetes
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-and-deploy:
+    runs-on: self-hosted
+
+    steps:
+
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Verify environment
+        run: |
+          docker --version
+          kubectl version --client
+          minikube status
+          kubectl get nodes
+
+      - name: Build Docker image
+        run: |
+          docker build -t k8s-backend:latest ./app
+
+      - name: Load image into Minikube
+        run: |
+          minikube image load k8s-backend:latest
+
+      - name: Deploy PostgreSQL
+        run: |
+          kubectl apply -f k8s/postgres-secret.yaml
+          kubectl apply -f k8s/postgres.yaml
+
+      - name: Deploy Backend
+        run: |
+          kubectl apply -f k8s/backend.yaml
+
+      - name: Wait for PostgreSQL
+        run: |
+          kubectl rollout status deployment/postgres --timeout=120s
+
+      - name: Wait for Backend
+        run: |
+          kubectl rollout status deployment/backend --timeout=120s
+
+      - name: Verify Kubernetes deployment
+        run: |
+          echo "=== Kubernetes Nodes ==="
+          kubectl get nodes
+
+          echo "=== Pods ==="
+          kubectl get pods -o wide
+
+          echo "=== Services ==="
+          kubectl get svc
+
+          echo "=== Deployments ==="
+          kubectl get deployments
